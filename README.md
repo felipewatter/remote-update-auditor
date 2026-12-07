@@ -162,7 +162,7 @@ python3 scripts/build_release.py
 (cd dist && sha256sum -c SHA256SUMS.txt)
 ```
 
-A suíte contém 53 assertivas simuladas: versões divergentes, cache, fontes privadas, respostas inválidas, limites, autorização, método HTTP, nonce, escaping, persistência e exclusão. Não depende de WordPress, banco ou rede reais. O fixture força transporte HTTP simulado mesmo se cURL estiver instalado. Confira [plano de testes e validação manual](docs/TESTING.md).
+A suíte original contém 53 assertivas simuladas, complementadas por 48 assertivas de Operações, testes PowerShell (Linux e Windows) e integração em WordPress descartável com MariaDB. O conjunto original cobre: versões divergentes, cache, fontes privadas, respostas inválidas, limites, autorização, método HTTP, nonce, escaping, persistência e exclusão. Os testes offline não dependem de WordPress, banco ou rede reais. O fixture força transporte HTTP simulado mesmo se cURL estiver instalado. Confira [plano de testes e validação manual](docs/TESTING.md).
 
 ## 8. CI/CD e releases
 

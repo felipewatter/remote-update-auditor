@@ -48,11 +48,21 @@ jobs:
           python3 scripts/build_release.py --output "$RUNNER_TEMP/rebuild"
           cmp dist/remote-update-auditor-*.zip "$RUNNER_TEMP"/rebuild/remote-update-auditor-*.zip
           (cd dist && sha256sum -c SHA256SUMS.txt)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7 (Node.js 24)
         with:
           name: wordpress-plugin
           path: dist/*
           if-no-files-found: error
+  publisher_windows:
+    name: Windows PowerShell publisher
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 syntax and exact run selection
+        shell: powershell
+        run: .\tests\publisher.ps1
   integration:
     name: Disposable WordPress integration
     runs-on: ubuntu-latest
@@ -90,7 +100,7 @@ jobs:
   release:
     name: Publish verified GitHub release
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [php, package, integration]
+    needs: [php, package, integration, publisher_windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -2,6 +2,8 @@
 
 ## v1.1.0 — Security operations
 
+CI gates: 53 original + 48 operations assertions on each PHP version; PowerShell regression on Linux and Windows; disposable WordPress/MariaDB lifecycle tests; reproducible ZIP and SHA-256. The GitHub Actions checkout and upload-artifact dependencies target Node.js 24.
+
 Open Tools → Auditoria — Operações. Opt-in schedules (daily, twice daily, weekly) use WP-Cron. Up to 30 snapshots of 500 components and 100 historical findings per snapshot, priority-based admin alerts, exact-version integrity checks (official plugin manifests and theme ZIP, no extraction), optional one-component rotation per scheduled audit, catalog lookup by slug, same-payload native HTTP vs direct cURL comparison, bounded static callback hints, and local CSV/PDF exports. The new self-release screen verifies the ZIP size and SHA-256 reported by GitHub before offering a manual download; it never installs updates.
 
 WPScan is explicit per-component live lookup using `RUA_WPSCAN_TOKEN` from wp-config.php. No provider data is cached, stored, or exported. Review [terms](https://wpscan.com/api/) and [API contract](https://wpscan.com/docs/api/v3/). A slug match or fixed version is not proof of applicability, and no result is not evidence of safety. Commercial integration requires the appropriate plan. WordPress HTTP filters can observe these calls; do not use a secret on a compromised host.

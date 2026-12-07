@@ -5,7 +5,7 @@
 - Added opt-in monitoring, bounded history, disappearance detection, admin alerts and risk triage.
 - Added comparative HTTP probe, static callback hints and individual public catalog lookup.
 - Added exact-version plugin/theme integrity, optional scheduled rotation, live WPScan, CSV/PDF and verified manual GitHub release download.
-- Fixed PowerShell workflow ID selection and upgraded checkout to Node.js 24.
+- Fixed PowerShell workflow ID selection and upgraded checkout and upload-artifact to Node.js 24.
 - Added offline and disposable WordPress integration regression tests.
 
 ## [1.0.0]
