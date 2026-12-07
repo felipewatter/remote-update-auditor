@@ -25,3 +25,9 @@ Em instalação descartável e autorizada:
 | WordPress com proxy e firewall de saída | Respeita política; erros DNS/TLS/HTTP relatados |
 
 Remova quaisquer filtros de teste ao concluir. Não crie ou modifique transientes em produção apenas para simular cenários. Registre versão exata, data e evidências sanitizadas de cada teste real.
+
+## v1.1.0 test gates
+
+The legacy fixture suite remains unchanged. Additional tests cover history disappearance, risk triage, path safety, checksum manifests, modified/missing/extra files, CSV formula injection, PDF xref/pages and explicit credential-free failure paths. PowerShell tests parse the publisher and exercise exact run selection with two IDs for the same commit. CI uses an isolated disposable WordPress 6.8.3/MariaDB installation to exercise the native transients, filters, scheduling and storage with mocked public responses; it does not contact production or require live provider credentials. Live WPScan, theme downloads, GitHub download redirects, all hosting configurations, and independent security review remain separate validation tasks.
+
+CI also runs the publisher regression under Windows PowerShell 5.1 and Linux pwsh. Checkout v6 and upload-artifact v7 are pinned to verified Node.js 24 commit SHAs. Offline operations assertions include alternative official checksums and inconclusive HTTP comparisons. The version-bump release job requires every gate to succeed and does not overwrite an existing release.

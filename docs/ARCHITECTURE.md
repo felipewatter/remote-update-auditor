@@ -43,3 +43,21 @@ O uso de cURL direto não representa um ambiente independente de execução. O p
 ## Não objetivos
 
 Remediação, scanner de CVEs, validação criptográfica de pacotes, atestação de integridade do WordPress, coleta centralizada, desativação de filtros, inventário completo de todos os contextos ou comparação de fornecedores premium. O painel não é um monitor contínuo.
+
+## v1.1.0 modules
+
+```mermaid
+flowchart TD
+ M[Manual admin POST] --> L[Local DB lock]
+ C[Opt-in WP-Cron] --> L
+ L --> A[Existing RUA Audit]
+ A --> H[Bounded snapshots and disappearance events]
+ H --> N[Admin notices and CSV/PDF]
+ C --> I[Optional one-component integrity rotation]
+ M --> Q[Explicit catalog or WPScan query]
+ M --> G[GitHub release metadata and verified ZIP download]
+ I --> W[Fixed official version reference]
+ Q --> E[Ephemeral result]
+```
+
+Operations are separated from the base audit. Checks use fixed origins, no arbitrary URLs, no ZIP extraction, no file modifications. WPScan results are ephemeral. The latest audit remains schema 1 for backward compatibility; new optional fields carry context and findings.

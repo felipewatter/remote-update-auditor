@@ -12,3 +12,13 @@
 ### Exemplo fictício
 
 Versão instalada 1.0; API 1.2; cache 1.2; transiente normal sem atualização. O resultado é `mismatch` e `raw_diff=true`. Hipóteses incluem filtro de leitura, cache concorrente ou inconsistência de armazenamento. Compare com uma execução isolada e revise a origem dos callbacks registrados. Não atribua intenção sem evidência adicional.
+
+## v1.1.0 runbook
+
+1. Upgrade using the installable ZIP; execute a fresh manual audit. Existing latest JSON is readable.
+2. Open Operações and configure frequency only if scheduled inventory transfer is authorized. Check the next WP-Cron time and external cron configuration; cron is not a real-time scheduler.
+3. Run the comparative HTTP probe manually; review high-priority findings and history events before changing any third-party filters.
+4. Select components for integrity; unavailable/incomplete is not a pass. Configure optional rotation for periodic monitoring. Compare same installed version and verify package identity.
+5. For WPScan configure a licensed API token in wp-config.php (never commit); query explicitly and review the ephemeral candidates.
+6. Export CSV/PDF for internal audit. Do not publish site-specific reports. Use separate history deletion and JSON deletion if needed.
+7. For auditor updates, consult the GitHub release and use the verified manual ZIP download; install only after backup and staging checks.

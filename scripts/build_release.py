@@ -12,6 +12,7 @@ PLUGIN = ROOT / SLUG
 FILES = (
     "LICENSE.txt", "assets/admin.css", "assets/admin.js",
     "includes/class-rua-admin.php", "includes/class-rua-audit.php",
+    "includes/class-rua-operations.php", "includes/class-rua-checks.php", "includes/class-rua-reports.php",
     "readme.txt", "remote-update-auditor.php", "uninstall.php",
 )
 

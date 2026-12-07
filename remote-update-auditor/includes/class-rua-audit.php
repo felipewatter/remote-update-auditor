@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) { exit; }
 
 final class RUA_Audit {
-    const VERSION = '1.0.0';
+    const VERSION = '1.1.0';
     const OPTION = 'rua_audit_report_v1';
     const MAX_BODY = 4194304;
     const ENDPOINTS = array(
@@ -118,7 +118,7 @@ final class RUA_Audit {
         }
         return $out;
     }
-    public static function query($type, $body, $count) {
+    public static function query($type, $body, $count, $force_native = false) {
         if (!isset(self::ENDPOINTS[$type])) { return self::empty_api('não executado', 'Tipo inválido.'); }
         if (!$count) { return self::empty_api('não necessário', 'Nenhum componente elegível para a consulta pública.'); }
         $url = self::ENDPOINTS[$type];
@@ -131,7 +131,7 @@ final class RUA_Audit {
         $ua = 'WordPress/' . get_bloginfo('version') . '; Remote-Update-Auditor/' . self::VERSION;
         $encoded = http_build_query($body, '', '&', PHP_QUERY_RFC3986);
         $proxy = (defined('WP_PROXY_HOST') && WP_PROXY_HOST) || (defined('WP_PROXY_PORT') && WP_PROXY_PORT);
-        if (function_exists('curl_init') && function_exists('curl_exec') && !$proxy) {
+        if (function_exists('curl_init') && function_exists('curl_exec') && !$proxy && !$force_native) {
             $transport = 'cURL direto';
             $ch = curl_init($url);
             if (!$ch) { return self::empty_api($transport, 'Não foi possível iniciar cURL.'); }
@@ -158,10 +158,10 @@ final class RUA_Audit {
             return self::parse_response($type, $buf, $code, $transport);
         }
         $transport = 'HTTP do WordPress (não independente)';
-        $res = wp_remote_post($url, array('timeout' => 10, 'redirection' => 0, 'sslverify' => true, 'reject_unsafe_urls' => true, 'limit_response_size' => self::MAX_BODY, 'user-agent' => $ua, 'headers' => array('Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json'), 'body' => $encoded));
+        $res = wp_remote_post($url, array('timeout' => $force_native ? 5 : 10, 'redirection' => 0, 'sslverify' => true, 'reject_unsafe_urls' => true, 'limit_response_size' => self::MAX_BODY, 'user-agent' => $ua, 'headers' => array('Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json'), 'body' => $encoded));
         if (is_wp_error($res)) { return self::empty_api($transport, 'Falha na API HTTP do WordPress: ' . self::str($res->get_error_code(), 80)); }
         $out = self::parse_response($type, wp_remote_retrieve_body($res), wp_remote_retrieve_response_code($res), $transport);
-        $out['message'] .= $proxy ? ' Proxy WordPress configurado; filtros HTTP podem interferir.' : ' cURL PHP indisponível; filtros HTTP podem interferir.';
+        $out['message'] .= $force_native ? ' Comparação solicitada via transporte nativo; filtros podem interferir.' : ($proxy ? ' Proxy WordPress configurado; filtros HTTP podem interferir.' : ' cURL PHP indisponível; filtros HTTP podem interferir.');
         return $out;
     }
 
@@ -218,7 +218,10 @@ final class RUA_Audit {
         }
         foreach (array_keys((array) $wp_filter) as $name) { if (strpos($name, 'update_plugins_') === 0 || strpos($name, 'update_themes_') === 0) { $names[] = $name; } }
         $rows = array(); $total = 0;
-        foreach (array_unique($names) as $name) {
+        $names = array_values(array_unique($names));
+        // Keep update/transient evidence before noisy menu registrations when the cap is reached.
+        $names = array_merge(array_diff($names,array('admin_menu','network_admin_menu')),array('admin_menu','network_admin_menu'));
+        foreach ($names as $name) {
             if (!isset($wp_filter[$name]) || !is_object($wp_filter[$name]) || !isset($wp_filter[$name]->callbacks)) { continue; }
             foreach ($wp_filter[$name]->callbacks as $priority => $group) {
                 foreach ($group as $callback) {
@@ -266,7 +269,12 @@ final class RUA_Audit {
         foreach (array('wp_update_plugins','wp_update_themes','wp_version_check') as $hook) { $cron[$hook] = (int) wp_next_scheduled($hook); }
         return array('wp' => self::str(get_bloginfo('version')), 'php' => PHP_VERSION, 'multisite' => is_multisite(), 'object_cache' => wp_using_ext_object_cache(), 'curl' => function_exists('curl_init') && function_exists('curl_exec'), 'wp_proxy' => (bool) ((defined('WP_PROXY_HOST') && WP_PROXY_HOST) || (defined('WP_PROXY_PORT') && WP_PROXY_PORT)), 'capabilities' => array('update_plugins' => current_user_can('update_plugins'), 'update_themes' => current_user_can('update_themes')), 'constants' => $constants, 'cron' => $cron, 'mu_plugins' => $mu, 'dropins' => $dropins);
     }
-    public static function run() {
+    public static function http_disagreement($id,$api,$native,$source) {
+        if (!$native || empty($api['ok']) || empty($native['ok']) || $source==='external') { return false; }
+        return ($api['updates'][$id]??null)!==($native['updates'][$id]??null) || ($api['no_update'][$id]??null)!==($native['no_update'][$id]??null);
+    }
+
+    public static function run($probe_http = false, $context = 'manual') {
         $started = microtime(true);
         list($inventory, $requests, $counts) = self::inventory();
         $env = self::environment();
@@ -281,17 +289,35 @@ final class RUA_Audit {
         // wp_get_update_data powers the update badge and applies its own filter.
         $ui_counts = array();
         try {
-            $ui = self::map(wp_get_update_data());
+            $ui = $context === 'cron' ? array() : self::map(wp_get_update_data());
             $ui_counts = self::map($ui['counts'] ?? null);
         } catch (Throwable $e) { /* Malformed third-party data: report unavailable. */ }
         foreach ($types as $type => &$group) {
-            $expected = $env['capabilities']['update_' . $type] ? count($group['visible']['response']) : 0;
+            $expected = $context === 'cron' ? null : ($env['capabilities']['update_' . $type] ? count($group['visible']['response']) : 0);
             $actual = isset($ui_counts[$type]) && is_numeric($ui_counts[$type]) ? (int) $ui_counts[$type] : null;
             $group['ui_count'] = array('expected' => $expected, 'reported' => $actual, 'diff' => $actual !== null && $actual !== $expected);
             try { $api = self::query($type, $requests[$type], $counts[$type]); }
             catch (Throwable $e) { $api = self::empty_api('falha de transporte', 'Exceção na consulta: ' . get_class($e)); }
-            $rows = array();
-            foreach ($inventory[$type] as $id => $item) { $rows[] = self::compare($id, $item, $api, $group['raw'], $group['visible']); }
+            $native = null;
+            if ($probe_http && $api['independent']) {
+                try { $native = self::query($type, $requests[$type], $counts[$type], true); }
+                catch (Throwable $e) { $native = self::empty_api('HTTP do WordPress (não independente)', 'Consulta nativa inconclusiva.'); }
+            }
+            $rows = array(); $different = 0;
+            foreach ($inventory[$type] as $id => $item) {
+                $row = self::compare($id, $item, $api, $group['raw'], $group['visible']);
+                $row['http_diff'] = false;
+                if ($native && $native['ok'] && $api['ok'] && $item['source'] !== 'external') {
+                    $row['native_http_version'] = $native['updates'][$id] ?? $native['no_update'][$id] ?? '';
+                    $row['http_diff'] = self::http_disagreement($id,$api,$native,$item['source']);
+                    if ($row['http_diff']) { $different++; $row['reason'] .= ' Respostas cURL e HTTP nativo divergem para o mesmo payload; investigar sem atribuir causa automaticamente.'; }
+                }
+                $rows[] = $row;
+            }
+            if ($probe_http) {
+                $group['http_comparison'] = array('performed'=>$native!==null,'comparable'=>$native!==null && $native['ok'] && $api['ok'],'differences'=>$different,
+                    'native_http'=>$native['http']??null,'native_ok'=>$native['ok']??false,'native_message'=>$native['message']??'cURL independente indisponível; comparação não executada.');
+            }
             $rank = array('mismatch'=>0,'update'=>2,'native'=>3,'error'=>4,'unknown'=>5,'external'=>6,'current'=>7);
             usort($rows, static function ($a,$b) use ($rank) { $a_rank = $a['raw_diff'] ? 0 : ($rank[$a['status']] ?? 9); $b_rank = $b['raw_diff'] ? 0 : ($rank[$b['status']] ?? 9); return ($a_rank <=> $b_rank) ?: strcasecmp($a['name'],$b['name']); });
             $group['api'] = $api; $group['rows'] = $rows; $group['sent'] = $counts[$type];
@@ -300,7 +326,7 @@ final class RUA_Audit {
             unset($group['api']['updates'], $group['api']['no_update']);
         }
         unset($group);
-        return array('schema' => 1, 'auditor' => self::VERSION, 'time' => time(), 'duration' => round(microtime(true) - $started, 2), 'environment' => $env, 'hooks' => $hooks, 'types' => $types);
+        return array('schema' => 1, 'auditor' => self::VERSION, 'time' => time(), 'duration' => round(microtime(true) - $started, 2), 'context' => $context, 'environment' => $env, 'hooks' => $hooks, 'types' => $types);
     }
     public static function save($report) {
         return is_multisite() ? update_site_option(self::OPTION, $report) : update_option(self::OPTION, $report, false);

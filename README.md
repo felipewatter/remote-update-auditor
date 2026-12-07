@@ -14,7 +14,35 @@
 
 </div>
 
-> Projeto experimental, sem auditoria de segurança independente. Uma divergência não prova invasão, ocultação intencional ou vulnerabilidade. A ferramenta não substitui o processo de gestão de patches e não instala atualizações. A suíte inicial é simulada; validação em uma instalação real e chamadas cURL reais ainda precisam ser concluídas.
+> Projeto experimental, sem auditoria de segurança independente. Uma divergência não prova invasão, ocultação intencional ou vulnerabilidade. A ferramenta não substitui o processo de gestão de patches e não instala atualizações. A versão 1.0.0 foi exercitada em instalação real com cURL e exportação; novos módulos exigem homologação.
+
+## Novidades da v1.1.0 — Operações de segurança
+
+A tela **Ferramentas → Auditoria — Operações** (em multisite: administração da rede) amplia a auditoria original sem instalar atualizações.
+
+| Recurso | Comportamento e limite |
+|---|---|
+| Agendamento | Opt-in, diário, duas vezes ao dia ou semanal; WP-Cron depende de tráfego ou agendador externo. |
+| Histórico | Até 30 snapshots de 500 componentes, com até 100 achados históricos por auditoria. Detecta desaparecimento de uma atualização sem mudança da versão instalada; retirada pelo fornecedor também é possível. |
+| Alertas | Avisos administrativos para divergências de alta prioridade e diferenças de integridade; não envia e-mail. |
+| Risco | Prioridade operacional, não CVSS. Divergência independente/cache tem prioridade; hooks de atualização e HTTP são classificados como pontos de revisão, não como maliciosos. |
+| HTTP | Comparação explícita do mesmo payload por cURL e HTTP WordPress (quando há cURL independente); diferenças de resposta não identificam automaticamente a causa. |
+| Integridade | Plugins: manifestos oficiais da versão instalada; temas: ZIP oficial da versão exata, lido sem extração. Detecta arquivos modificados, faltantes e extras; limites de 5 mil arquivos de referência, 16 MiB por arquivo, 128 MiB de leitura, ZIP de até 32 MiB. Sem referência: inconclusivo. |
+| Monitoramento de integridade | Rodízio opcional de um componente reconhecido por auditoria programada; últimos 100 resultados. |
+| Consulta individual | Catálogo WordPress.org por slug, sinalizado como candidato de identidade; não substitui validação do fornecedor. |
+| Código estático | Janela de 45 linhas a partir de até 20 callbacks relevantes, PHP de até 512 KiB, análise lexical sem executar nem retornar trechos de código. |
+| WPScan | Consulta manual de um componente, em tempo real, token definido em wp-config.php, sem cache, histórico ou exportação dos dados do fornecedor. Possíveis vulnerabilidades, não comprovação de explorabilidade. |
+| CSV e PDF | Exportação local de inventário, achados, histórico e resultados de integridade; CSV neutraliza fórmulas; PDF paginado sem scripts, com limites explícitos. |
+| Próprias releases | Consulta ao GitHub e download manual com digest SHA-256 do asset, tamanho limitado, TLS e redirects restritos. Não instala nem altera arquivos do plugin. |
+
+### Configuração e privacidade
+
+- A periodicidade começa desativada. Habilite apenas se autorizar envio recorrente dos identificadores e versões elegíveis ao WordPress.org.
+- WPScan: configure a constante `RUA_WPSCAN_TOKEN` em `wp-config.php` (nunca commite o token). Confira [termos de uso](https://wpscan.com/api/) e [contrato da API](https://wpscan.com/docs/api/v3/); para integrações comerciais, verifique o plano exigido. O plugin não persiste nem exporta dados WPScan, mas outros componentes PHP/proxy podem observar chamadas nativas. Não use em instalação suspeita sem isolamento.
+- Verifique a fonte legítima do pacote antes de interpretar um slug ou checksum; MD5, quando única referência publicada, é evidência fraca de integridade, não autenticação. A verificação de temas usa hashes SHA-256 derivados de um ZIP público servido via HTTPS; não é assinatura independente.
+- Histórico e resultados permanecem no banco local e são removíveis pelo painel. A desinstalação limpa opções próprias e cron. A exclusão do último JSON e a limpeza de histórico são operações distintas.
+- A auditoria cron não representa a sessão de um administrador. O contador de UI é inconclusivo nesse contexto. Para casos reais de ocultação, compare a auditoria manual e a programada.
+- O resultado em produção da versão 1.0.0 foi validado por instalação e exportação, com cURL real. A 1.1.0 exige nova homologação dos módulos e dos provedores externos. Não são publicados inventários de sites reais.
 
 ## 1. Problema operacional
 
@@ -134,7 +162,7 @@ python3 scripts/build_release.py
 (cd dist && sha256sum -c SHA256SUMS.txt)
 ```
 
-A suíte contém 53 assertivas simuladas: versões divergentes, cache, fontes privadas, respostas inválidas, limites, autorização, método HTTP, nonce, escaping, persistência e exclusão. Não depende de WordPress, banco ou rede reais. O fixture força transporte HTTP simulado mesmo se cURL estiver instalado. Confira [plano de testes e validação manual](docs/TESTING.md).
+A suíte original contém 53 assertivas simuladas, complementadas por 48 assertivas de Operações, testes PowerShell (Linux e Windows) e integração em WordPress descartável com MariaDB. O conjunto original cobre: versões divergentes, cache, fontes privadas, respostas inválidas, limites, autorização, método HTTP, nonce, escaping, persistência e exclusão. Os testes offline não dependem de WordPress, banco ou rede reais. O fixture força transporte HTTP simulado mesmo se cURL estiver instalado. Confira [plano de testes e validação manual](docs/TESTING.md).
 
 ## 8. CI/CD e releases
 
