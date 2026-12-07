@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a functional issue without exposing private inventories.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include production JSON reports, passwords, tokens, private URLs or vulnerability details. For security reports see SECURITY.md.
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin, WordPress and PHP versions
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (sanitized)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

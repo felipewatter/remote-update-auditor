@@ -1,0 +1,11 @@
+/dist/
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.env
+.env.*
+*.log
+/wp-config.php
