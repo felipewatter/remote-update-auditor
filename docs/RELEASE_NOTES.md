@@ -1,16 +1,10 @@
-## Remote Update Auditor 1.0.0
+## Remote Update Auditor 1.1.0 — Security Operations
 
-Initial public distribution of the WordPress update visibility auditor.
+- Opt-in scheduled audits, bounded local history, disappearance events, investigation priority, and administrative alerts.
+- Independent vs native HTTP comparison, static callback hints and individual public catalog lookup.
+- Exact-version plugin checksum / theme ZIP integrity checks, with optional scheduled rotation.
+- Live, manual WPScan lookups (token in wp-config.php, no storage or export).
+- Local CSV/PDF reports and SHA-256-verified manual download of the auditor's GitHub release.
+- Node.js 24 checkout and exact workflow selection in the PowerShell publisher.
 
-- Independent public update lookup and raw/filtered transient comparison.
-- Hook attribution, environment diagnostics, local JSON report and admin UI (PT-BR).
-- No update installation or automatic remediation; private vendor feeds remain out of scope.
-- Offline regression suite (53 assertions), CI, bilingual documentation, deterministic packaging.
-
-### Installation
-
-Download `remote-update-auditor-1.0.0.zip` (the installable plugin asset, not the automatic source archive). Verify `SHA256SUMS.txt` and install through WordPress Plugins → Add New → Upload Plugin. See README and SECURITY.md.
-
-### Validation limits
-
-Offline tests are simulated; live WordPress and actual cURL behavior remain to be validated. A discrepancy is not proof of compromise. No independent audit has been performed.
+Install the attached plugin ZIP, not the automatic source archive. Backup and test in staging. New functionality is opt-in where it contacts additional providers. No automatic update installation, no proof of compromise or vulnerability, no independent security audit. Review README and SECURITY.md. Offline and disposable WordPress CI use controlled fixtures; live provider/hosting validation remains necessary.

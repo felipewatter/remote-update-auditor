@@ -29,7 +29,9 @@ jobs:
       - name: PHP syntax
         run: find remote-update-auditor tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Offline regression suite
-        run: php tests/test.php
+        run: |
+          php tests/test.php
+          php tests/operations.php
   package:
     name: JavaScript and reproducible distribution
     runs-on: ubuntu-latest
@@ -38,6 +40,8 @@ jobs:
         with:
           persist-credentials: false
       - run: node --check remote-update-auditor/assets/admin.js
+      - name: PowerShell publisher regression
+        run: pwsh -NoProfile -File tests/publisher.ps1
       - name: Build and compare independent ZIPs
         run: |
           python3 scripts/build_release.py --output dist
@@ -49,10 +53,44 @@ jobs:
           name: wordpress-plugin
           path: dist/*
           if-no-files-found: error
+  integration:
+    name: Disposable WordPress integration
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-root
+          MARIADB_DATABASE: rua
+          MARIADB_USER: rua
+          MARIADB_PASSWORD: fixture-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, curl, zip, mbstring
+          coverage: none
+      - name: Install isolated WordPress and test real filters
+        run: |
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 https://wordpress.org/wordpress-6.8.3.tar.gz -o "$RUNNER_TEMP/wp.tar.gz"
+          tar -xzf "$RUNNER_TEMP/wp.tar.gz" -C "$RUNNER_TEMP"
+          cp -R remote-update-auditor "$RUNNER_TEMP/wordpress/wp-content/plugins/"
+          php tests/install-wordpress.php "$RUNNER_TEMP/wordpress"
+          php tests/integration.php "$RUNNER_TEMP/wordpress"
   release:
     name: Publish verified GitHub release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [php, package]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [php, package, integration]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -60,16 +98,32 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6 (Node.js 24)
         with:
           persist-credentials: false
-      - name: Validate version and package
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          python3 scripts/build_release.py --tag "$TAG"
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-      - name: Publish release without overwriting existing assets
+          fetch-depth: 0
+      - name: Validate package and release only a new version
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
-            --verify-tag --title "Remote Update Auditor $TAG" --notes-file docs/RELEASE_NOTES.md
+          set -euo pipefail
+          version=$(python3 -c 'import sys; sys.path.insert(0,"scripts"); from build_release import version; print(version())')
+          tag="v$version"
+          if [ "$REF_TYPE" = tag ]; then
+            [ "$REF_NAME" = "$tag" ] || { echo "Tag/version mismatch"; exit 1; }
+          else
+            # A main push may create a release only on an explicit version bump.
+            old=$(git show "$BEFORE:remote-update-auditor/remote-update-auditor.php" | sed -n 's/^ \* Version: //p')
+            [ -n "$old" ] || { echo "Previous version unknown"; exit 1; }
+            if [ "$old" = "$version" ]; then echo "No version bump"; exit 0; fi
+            python3 -c 'import sys; assert tuple(map(int,sys.argv[2].split("."))) > tuple(map(int,sys.argv[1].split(".")))' "$old" "$version"
+          fi
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then echo "Release already exists; refusing overwrite"; exit 0; fi
+          python3 scripts/build_release.py --tag "$tag"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if [ "$REF_TYPE" = tag ]; then
+            gh release create "$tag" dist/*.zip dist/SHA256SUMS.txt --verify-tag --title "Remote Update Auditor $tag" --notes-file docs/RELEASE_NOTES.md
+          else
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then echo "Tag already exists; refusing to reuse"; exit 1; else rc=$?; [ "$rc" = 2 ] || exit "$rc"; fi
+            gh release create "$tag" dist/*.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Remote Update Auditor $tag" --notes-file docs/RELEASE_NOTES.md
+          fi

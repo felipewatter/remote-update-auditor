@@ -3,11 +3,11 @@ Contributors: remotetech
 Tags: updates, diagnostics, plugins, themes, security
 Requires at least: 6.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Auditoria manual de atualizações de plugins e temas, sem instalar atualizações nem modificar o cache nativo.
+Auditoria manual e programada de atualizações de plugins e temas, sem instalar atualizações nem modificar o cache nativo.
 
 == Installation ==
 
@@ -32,11 +32,11 @@ Auditoria manual de atualizações de plugins e temas, sem instalar atualizaçõ
 
 == Privacy and security ==
 
-A auditoria é manual e requer autorização administrativa e nonce. Envia aos endpoints fixos do WordPress.org identificadores, versões, cabeçalhos públicos de identidade, idiomas e versão WP; não envia intencionalmente URL do site, chaves de licença, credenciais, conteúdo ou dados de usuários. Componentes com Update URI externo não são enviados. Cabeçalhos públicos podem conter URLs de autores e componentes. O endpoint pode observar IP e metadados de rede. Não há telemetria para o desenvolvedor. Não há tarefas cron criadas pelo plugin.
+A auditoria manual requer autorização administrativa e nonce. A auditoria programada é desativada por padrão e pode ser habilitada na tela Operações. Envia aos endpoints fixos do WordPress.org identificadores, versões, cabeçalhos públicos de identidade, idiomas e versão WP; não envia intencionalmente URL do site, chaves de licença, credenciais, conteúdo ou dados de usuários. Componentes com Update URI externo não são enviados. Cabeçalhos públicos podem conter URLs de autores e componentes. O endpoint pode observar IP e metadados de rede. Não há telemetria para o desenvolvedor. O WP-Cron é configurado apenas quando o administrador habilita o monitoramento; o agendamento é removido na desativação e desinstalação.
 
-Apenas o último relatório é guardado no banco do próprio site/rede, sem autoload no site único. O JSON não inclui URLs de download, pacotes, tokens ou caminhos absolutos intencionalmente. Pode conter inventário, versões e nomes de callbacks; trate-o como informação interna. Remova o relatório pelo painel ou desinstalando o plugin.
+O último relatório, até 30 snapshots (até 500 componentes por snapshot), até 100 resultados de integridade e as configurações são guardados localmente. O painel permite excluir os históricos separadamente. O JSON não inclui URLs de download, pacotes, tokens ou caminhos absolutos intencionalmente. Pode conter inventário, versões e nomes de callbacks; trate-o como informação interna. Remova o relatório pelo painel ou desinstalando o plugin.
 
-O plugin não corrige automaticamente supressões, não instala arquivos e não prova integridade do WordPress. Código malicioso no mesmo processo PHP, infraestrutura comprometida, modificações no núcleo ou interferências em outros contextos podem impedir ou adulterar a auditoria. Para investigação avançada use uma segunda fonte externa e ambiente isolado.
+O plugin não corrige automaticamente supressões, não instala arquivos e não certifica integridade global do WordPress. Código malicioso no mesmo processo PHP, infraestrutura comprometida, modificações no núcleo ou interferências em outros contextos podem impedir ou adulterar a auditoria. Para investigação avançada use uma segunda fonte externa e ambiente isolado.
 
 == References ==
 
@@ -47,5 +47,13 @@ https://developer.wordpress.org/reference/functions/wp_get_update_data/
 
 == Changelog ==
 
+= 1.1.0 =
+* Monitoramento opt-in, histórico, alertas, comparação HTTP, verificação de integridade por versão, catálogo individual, consulta WPScan ao vivo, exportação CSV/PDF e download verificado da release.
+* Correções de publicação PowerShell e Node.js 24 no checkout.
+
 = 1.0.0 =
 * Auditoria independente de plugins e temas com comparação de três camadas, diagnóstico de hooks e ambiente, exportação JSON e suporte administrativo a multisite.
+
+== Operações (1.1.0) ==
+
+Ferramentas > Auditoria — Operações. Agendamento diário, duas vezes ao dia ou semanal; rodízio opcional de uma verificação de integridade por auditoria. Os limites e referências externas estão no README e SECURITY.md. WPScan exige RUA_WPSCAN_TOKEN no wp-config.php, plano autorizado e consulta manual sem cache nem exportação. O download do auditor valida o SHA-256 declarado pelo GitHub, sem instalação automática.

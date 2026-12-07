@@ -186,8 +186,12 @@ try {
             } else { Invoke-Checked 'git' @('tag','-a',$Tag,'-m',"Remote Update Auditor $Tag") }
             Invoke-Checked 'git' @('push','origin',"refs/tags/$Tag")
         }
-        Watch-ExactRun $Tag $head
-        $release = gh release view $Tag --repo $Repo --json tagName,isDraft,isPrerelease,assets,url
+        # A version-bump main CI may already have created the release without a separate tag-triggered run.
+        $release = gh release view $Tag --repo $Repo --json tagName,isDraft,isPrerelease,assets,url 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Watch-ExactRun $Tag $head
+            $release = gh release view $Tag --repo $Repo --json tagName,isDraft,isPrerelease,assets,url
+        }
         if ($LASTEXITCODE -ne 0) { throw 'CI passed but release is not visible.' }
         $release = $release | ConvertFrom-Json
         $names = @($release.assets | ForEach-Object { $_.name })
