@@ -46,19 +46,21 @@ final class RUA_Reports {
             'Uso interno. Divergencias nao comprovam comprometimento. WPScan nao armazenado.',
             'Este relatorio reflete o ultimo inventario e resultados historicos; nao e uma certificacao.',
             '', 'INVENTARIO, ACHADOS, HISTORICO E INTEGRIDADE');
-        foreach (array_slice(self::records($report,$history,$integrity),1,3000) as $row) {
+        $records=self::records($report,$history,$integrity);
+        foreach (array_slice($records,1,3000) as $row) {
             $line=$row[0].' | '.$row[1].' | instalado: '.$row[2].' | API: '.$row[3].' | bruto: '.$row[4].' | visivel: '.$row[5].' | '.$row[6].' | '.$row[7].' | '.$row[9];
             foreach (explode("\n",wordwrap(self::ascii($line),88,"\n",true)) as $part) { $lines[]=$part; }
             $e=self::ascii(substr((string)$row[8],0,2000));
             if ($e!=='') { foreach (explode("\n",wordwrap($e,88,"\n",true)) as $part) { $lines[]='  '.$part; } }
         }
+        if (count($records)>3001) { $lines[]='Limite de registros atingido; consulte CSV/JSON e painel.'; }
         if (count($lines)>12000) { $lines=array_slice($lines,0,11999); $lines[]='Limite de linhas atingido; consulte CSV/JSON e painel.'; }
         return $lines;
     }
     /** Small PDF 1.4 serializer using literal text only, explicit xref offsets. */
     public static function pdf($lines) {
         $pages=array_chunk($lines?:array('Sem registros'),49);
-        $objects=array(1=>'<< /Type /Catalog /Pages 2 0 R >>',3=>'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+        $objects=array(1=>'<< /Type /Catalog /Pages 2 0 R >>',3=>'<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>');
         $kids=array();$n=4;
         foreach ($pages as $index=>$page) {
             $page_id=$n++;$stream_id=$n++;$kids[]=$page_id.' 0 R';

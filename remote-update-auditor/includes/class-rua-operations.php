@@ -159,7 +159,7 @@ final class RUA_Operations {
         foreach (array_slice($all,0,self::MAX_ROWS,true) as $id=>$r) {
             $rows[$id] = array_intersect_key($r,array_flip(array('installed','official','visible','raw','status','official_update','visible_update','raw_diff','http_diff','risk')));
         }
-        return array('time'=>(int)($report['time']??time()),'context'=>$report['context']??'manual','truncated'=>count($all)>self::MAX_ROWS,'rows'=>$rows);
+        return array('time'=>(int)($report['time']??time()),'context'=>$report['context']??'manual','truncated'=>count($all)>self::MAX_ROWS,'rows'=>$rows,'findings'=>array_slice($report['findings']??array(),0,100));
     }
     public static function disappeared($previous,$current) {
         $out = array();
@@ -194,7 +194,8 @@ final class RUA_Operations {
                 $report['context'] = $context;
                 if (!RUA_Audit::save($report) && RUA_Audit::load() !== $report) { throw new RuntimeException('report'); }
                 $history[] = self::snapshot($report);
-                self::put(self::HISTORY,array_slice($history,-self::MAX_HISTORY));
+                $next_history=array_slice($history,-self::MAX_HISTORY);
+                if (!self::put(self::HISTORY,$next_history) && self::history()!==$next_history) { throw new RuntimeException('history'); }
                 if ($context==='cron' && self::configuration()['integrity']) {
                     try { self::rotate_integrity($report); } catch (Throwable $e) { /* Keep the core report. */ }
                 }
@@ -217,9 +218,9 @@ final class RUA_Operations {
     }
     public static function clear() {
         self::guard('clear');
-        self::on_main(static function(){ return self::locked(static function(){
+        try { self::on_main(static function(){ return self::locked(static function(){
             self::remove(self::HISTORY); self::remove(self::INTEGRITY); return true;
-        }); });
+        }); }); } catch (Throwable $e) { self::redirect('error'); }
         self::redirect('cleared');
     }
     public static function check() {
@@ -313,11 +314,15 @@ final class RUA_Operations {
         if ($r) { self::open_form('export');self::button('Exportar CSV','format','csv');self::button('Exportar PDF','format','pdf');echo '</form>'; }
         $find=array(); foreach ($r['findings']??self::findings($r) as $f) { $find[]=array($f['risk'],$f['id'],$f['reason']); }
         self::table(array('Prioridade','Componente','Evidência'),$find);
-        $risk=array();foreach($rows as $id=>$row){if($row['risk']!=='info'){$risk[]=array($row['risk'],$id,$row['installed'],$row['official']??'',$row['visible']??'',$row['status']??'');}}
-        self::table(array('Prioridade','Componente','Instalado','API','Visível','Estado'),$risk);
+        $http=array();foreach($r['types']??array() as $type=>$group){if(isset($group['http_comparison'])){$c=$group['http_comparison'];$http[]=array($type,!empty($c['comparable'])?'Comparável':'Inconclusiva',$c['native_http']??'—',$c['differences'],$c['native_message']);}}
+        self::table(array('Tipo','Comparação HTTP','HTTP nativo','Diferenças','Diagnóstico'),$http);
+        $risk=array();foreach($rows as $id=>$row){if($row['risk']!=='info'){$risk[]=array($row['risk'],$id,$row['installed'],$row['official']??'',$row['visible']??'',$row['native_http_version']??'',$row['status']??'');}}
+        self::table(array('Prioridade','Componente','Instalado','API','Visível','HTTP nativo','Estado'),$risk);
         echo '<h2>3. Histórico (até 30 auditorias)</h2>';
         $hist=array();foreach(array_reverse($history) as $h){$hist[]=array(wp_date('d/m/Y H:i:s',$h['time']),$h['context'],count($h['rows']),count(array_filter($h['rows'],static function($x){return ($x['risk']??'')==='high';})),!empty($h['truncated'])?'Sim':'Não');}
         self::table(array('Data','Contexto','Componentes','Prioridade alta','Inventário truncado'),$hist);
+        $events=array();foreach(array_reverse($history) as $h){foreach($h['findings']??array() as $f){$events[]=array(wp_date('d/m/Y H:i:s',$h['time']),$f['risk'],$f['id'],$f['reason']);if(count($events)>=300){break 2;}}}
+        self::table(array('Data','Prioridade','Componente','Evidência histórica (últimas 300)'),$events);
         if ($history || $integrity) { self::open_form('clear');self::button('Excluir histórico e integridade');echo '</form>'; }
         echo '<h2>4. Verificação de integridade e inteligência</h2><p>Selecione um componente do inventário atual. A integridade compara a versão instalada com checksums/ZIP públicos, somente para identidades reconhecidas na auditoria. WPScan exige token definido no wp-config.php (RUA_WPSCAN_TOKEN), autorização de uso do plano e consulta explícita; dados retornados não são armazenados nem exportados. Uma correspondência de slug não confirma identidade de um fork.</p>';
         if ($rows) {
@@ -332,7 +337,7 @@ final class RUA_Operations {
         echo '<h2>5. Callbacks para investigação</h2><p>Heurísticas do nome e do código estático em arquivos registrados; não executam código adicional, não removem filtros e não comprovam supressão. Nenhum trecho de código é armazenado.</p>';
         $hooks=array(); $budget=20;
         foreach($r['hooks']['rows']??array() as $h){$risk=self::hook_risk($h);if($risk==='context'){continue;}
-            $hints=$budget-->0?RUA_Checks::hints($h):array('limite de inspeção');
+            $hints=$budget-- > 0 ? RUA_Checks::hints($h) : array('limite de inspeção');
             $hooks[]=array($risk,$h['hook'],$h['callback'],$h['file'].':'.$h['line'],implode(', ',$hints));
         }
         self::table(array('Prioridade','Hook','Callback','Arquivo','Indícios estáticos'),$hooks);

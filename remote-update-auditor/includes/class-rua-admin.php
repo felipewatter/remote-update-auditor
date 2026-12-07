@@ -43,8 +43,8 @@ final class RUA_Admin {
     public static function scan() {
         self::guard('rua_scan');
         try {
-            $report = RUA_Audit::run();
-            $saved = RUA_Audit::save($report);
+            $report = class_exists('RUA_Operations') ? RUA_Operations::execute('manual',false) : RUA_Audit::run();
+            $saved = class_exists('RUA_Operations') || RUA_Audit::save($report);
             if (!$saved && RUA_Audit::load() !== $report) { self::redirect('error'); }
         } catch (Throwable $e) { self::redirect('error'); }
         self::redirect('scanned');
@@ -86,11 +86,13 @@ final class RUA_Admin {
         if (isset($messages[$notice])) { echo '<div class="notice notice-' . esc_attr($messages[$notice][0]) . ' is-dismissible"><p>' . esc_html($messages[$notice][1]) . '</p></div>'; }
         echo '<section class="rua-card"><h2>Verificação manual</h2><p>Consulta HTTPS aos dois endpoints de atualização do WordPress.org, sem reutilizar o resultado do cache nativo. Com cURL PHP, ignora os filtros HTTP do WordPress, mas respeita a política explícita de acesso externo e a configuração de proxy. Sem cURL ou com proxy WordPress, usa o transporte HTTP nativo e sinaliza a limitação.</p><p>Ao iniciar, serão enviados ao WordPress.org identificadores, versões e cabeçalhos públicos dos componentes elegíveis, idioma e versão do WordPress. Componentes com Update URI externo são excluídos da consulta. Não são enviados dados de usuários, senhas, chaves de licença ou endereço do site intencionalmente.</p><div class="rua-actions">';
         self::form('rua_scan','Executar nova auditoria','button button-primary','rua-scan');
+        if (class_exists('RUA_Operations')) { echo '<a class="button" href="' . esc_url(RUA_Operations::url()) . '">Operações, histórico e integridade</a>'; }
         if ($report) { self::form('rua_export','Exportar JSON'); self::form('rua_delete','Excluir relatório','button','rua-delete'); }
         $core = is_multisite() ? network_admin_url('update-core.php?force-check=1') : admin_url('update-core.php?force-check=1');
         echo '<a class="button" href="' . esc_url($core) . '">Verificar novamente pelo WordPress</a></div><p class="description">O botão nativo abre a tela oficial e solicita a renovação do cache pelo WordPress. Execute outra auditoria depois para comparar. O relatório independente não altera transientes nem desativa filtros.</p><p class="rua-progress" hidden role="status">Consultando as APIs e comparando as camadas. A página retornará com o relatório.</p></section>';
         if (!$report) { echo '<section class="rua-card"><h2>Nenhuma auditoria registrada</h2><p>Inicie a verificação para analisar plugins ativos e inativos, temas instalados, cache, callbacks, cron e permissões. A ausência de uma atualização no painel não comprova que o componente está atualizado.</p></section></div>'; return; }
-        echo '<p class="rua-stamp"><strong>Última auditoria:</strong> ' . esc_html(self::date((int) $report['time'])) . ' · ' . esc_html((string) $report['duration']) . ' s. Fotografia do estado no momento da execução; não é monitoramento contínuo.</p>';
+        echo '<p class="rua-stamp"><strong>Última auditoria:</strong> ' . esc_html(self::date((int) $report['time'])) . ' · ' . esc_html((string) $report['duration']) . ' s. Fotografia do estado no momento da execução. Consulte Operações para histórico e agendamento.</p>';
+        if (($report['context'] ?? '') === 'cron') { echo '<p class="description">Auditoria programada: permissões e contadores administrativos não representam uma sessão autenticada.</p>'; }
         $stats = array('total'=>0,'public'=>0,'visible'=>0,'mismatch'=>0,'raw_diff'=>0,'unknown'=>0);
         foreach ($report['types'] as $group) { foreach ($group['rows'] as $row) {
             $stats['total']++;
