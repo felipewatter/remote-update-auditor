@@ -269,6 +269,11 @@ final class RUA_Audit {
         foreach (array('wp_update_plugins','wp_update_themes','wp_version_check') as $hook) { $cron[$hook] = (int) wp_next_scheduled($hook); }
         return array('wp' => self::str(get_bloginfo('version')), 'php' => PHP_VERSION, 'multisite' => is_multisite(), 'object_cache' => wp_using_ext_object_cache(), 'curl' => function_exists('curl_init') && function_exists('curl_exec'), 'wp_proxy' => (bool) ((defined('WP_PROXY_HOST') && WP_PROXY_HOST) || (defined('WP_PROXY_PORT') && WP_PROXY_PORT)), 'capabilities' => array('update_plugins' => current_user_can('update_plugins'), 'update_themes' => current_user_can('update_themes')), 'constants' => $constants, 'cron' => $cron, 'mu_plugins' => $mu, 'dropins' => $dropins);
     }
+    public static function http_disagreement($id,$api,$native,$source) {
+        if (!$native || empty($api['ok']) || empty($native['ok']) || $source==='external') { return false; }
+        return ($api['updates'][$id]??null)!==($native['updates'][$id]??null) || ($api['no_update'][$id]??null)!==($native['no_update'][$id]??null);
+    }
+
     public static function run($probe_http = false, $context = 'manual') {
         $started = microtime(true);
         list($inventory, $requests, $counts) = self::inventory();
@@ -304,8 +309,7 @@ final class RUA_Audit {
                 $row['http_diff'] = false;
                 if ($native && $native['ok'] && $api['ok'] && $item['source'] !== 'external') {
                     $row['native_http_version'] = $native['updates'][$id] ?? $native['no_update'][$id] ?? '';
-                    $row['http_diff'] = ($api['updates'][$id] ?? null) !== ($native['updates'][$id] ?? null)
-                        || ($api['no_update'][$id] ?? null) !== ($native['no_update'][$id] ?? null);
+                    $row['http_diff'] = self::http_disagreement($id,$api,$native,$item['source']);
                     if ($row['http_diff']) { $different++; $row['reason'] .= ' Respostas cURL e HTTP nativo divergem para o mesmo payload; investigar sem atribuir causa automaticamente.'; }
                 }
                 $rows[] = $row;

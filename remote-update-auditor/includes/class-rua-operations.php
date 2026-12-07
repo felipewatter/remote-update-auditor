@@ -134,6 +134,7 @@ final class RUA_Operations {
         $name = $h['callback'] ?? '';
         if (preg_match('/(?:disable|suppress|hide|block|remove).*(?:update|upgrade)|(?:update|upgrade).*(?:disable|suppress|hide|block|remove)/i',$name)
             && preg_match('/update_(plugins|themes)|auto_update|pre_http_request/',$hook)) { return 'review-high'; }
+        if ((strpos($hook,'update_plugins_')===0 || strpos($hook,'update_themes_')===0 || strpos($hook,'site_transient_update_')!==false) && preg_match('/injectupdate|check_for_updates|check_update|updatechecker|addon_manager/i',$name)) { return 'vendor'; }
         if (preg_match('/^(?:pre_site_transient_|site_transient_|pre_set_site_transient_)update_(?:plugins|themes)$/D',$hook)
             || in_array($hook,array('pre_http_request','http_response','http_request_args','wp_get_update_data'),true)) { return 'review'; }
         if (strpos($hook,'update_plugins_')===0 || strpos($hook,'update_themes_')===0) { return 'vendor'; }
@@ -316,13 +317,22 @@ final class RUA_Operations {
         self::table(array('Prioridade','Componente','Evidência'),$find);
         $http=array();foreach($r['types']??array() as $type=>$group){if(isset($group['http_comparison'])){$c=$group['http_comparison'];$http[]=array($type,!empty($c['comparable'])?'Comparável':'Inconclusiva',$c['native_http']??'—',$c['differences'],$c['native_message']);}}
         self::table(array('Tipo','Comparação HTTP','HTTP nativo','Diferenças','Diagnóstico'),$http);
-        $risk=array();foreach($rows as $id=>$row){if($row['risk']!=='info'){$risk[]=array($row['risk'],$id,$row['installed'],$row['official']??'',$row['visible']??'',$row['native_http_version']??'',$row['status']??'');}}
-        self::table(array('Prioridade','Componente','Instalado','API','Visível','HTTP nativo','Estado'),$risk);
+        $risk=array();foreach($rows as $id=>$row){if($row['risk']!=='info'){$risk[]=array($row['risk'],$id,$row['installed'],$row['official']??'',$row['visible']??'',$row['native_http_version']??'',$row['source']??'',$row['host']??'',$row['status']??'');}}
+        self::table(array('Prioridade','Componente','Instalado','API','Visível','HTTP nativo','Fonte','Host declarado','Estado'),$risk);
         echo '<h2>3. Histórico (até 30 auditorias)</h2>';
         $hist=array();foreach(array_reverse($history) as $h){$hist[]=array(wp_date('d/m/Y H:i:s',$h['time']),$h['context'],count($h['rows']),count(array_filter($h['rows'],static function($x){return ($x['risk']??'')==='high';})),!empty($h['truncated'])?'Sim':'Não');}
         self::table(array('Data','Contexto','Componentes','Prioridade alta','Inventário truncado'),$hist);
         $events=array();foreach(array_reverse($history) as $h){foreach($h['findings']??array() as $f){$events[]=array(wp_date('d/m/Y H:i:s',$h['time']),$f['risk'],$f['id'],$f['reason']);if(count($events)>=300){break 2;}}}
         self::table(array('Data','Prioridade','Componente','Evidência histórica (últimas 300)'),$events);
+        if ($history) {
+            $ordered=array_reverse($history);
+            $selected=isset($_GET['rua_history'])&&is_string($_GET['rua_history'])&&ctype_digit($_GET['rua_history'])?min(count($ordered)-1,(int)$_GET['rua_history']):0;
+            echo '<h3>Inventário de uma auditoria histórica</h3><p>';
+            foreach($ordered as $index=>$h){echo '<a class="button'.($index===$selected?' button-primary':'').'" style="margin:2px" href="'.esc_url(add_query_arg('rua_history',(string)$index,self::url())).'">'.esc_html(wp_date('d/m/Y H:i:s',$h['time'])).'</a> ';}
+            echo '</p>';
+            $details=array();foreach($ordered[$selected]['rows']??array() as $id=>$v){$details[]=array($id,$v['installed']??'',$v['official']??'',$v['raw']??'',$v['visible']??'',$v['status']??'',$v['risk']??'');}
+            self::table(array('Componente','Instalado','API','Cache bruto','Visível','Estado','Prioridade'),$details);
+        }
         if ($history || $integrity) { self::open_form('clear');self::button('Excluir histórico e integridade');echo '</form>'; }
         echo '<h2>4. Verificação de integridade e inteligência</h2><p>Selecione um componente do inventário atual. A integridade compara a versão instalada com checksums/ZIP públicos, somente para identidades reconhecidas na auditoria. WPScan exige token definido no wp-config.php (RUA_WPSCAN_TOKEN), autorização de uso do plano e consulta explícita; dados retornados não são armazenados nem exportados. Uma correspondência de slug não confirma identidade de um fork.</p>';
         if ($rows) {

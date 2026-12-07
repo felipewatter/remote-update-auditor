@@ -41,12 +41,22 @@ $manifest=RUA_Checks::manifest(array('files'=>array('foo.php'=>array('sha256'=>h
 t($manifest['foo.php'][0]==='sha256' && $manifest['assets/a.txt'][0]==='md5','prefer SHA-256, support published MD5');
 t(RUA_Checks::manifest(array('files'=>array('../bad'=>array('md5'=>md5('x')))))===false,'unsafe manifest rejected');
 t(RUA_Checks::manifest(array('files'=>array('a'=>array('md5'=>'not-a-hash'))))===false,'invalid digest rejected');
+$alternative=RUA_Checks::manifest(array('files'=>array('foo.php'=>array('sha256'=>array(hash('sha256','other'),hash('sha256','hello'))))));
+t(count($alternative['foo.php'][1])===2,'multiple official hashes supported');
+$api=array('ok'=>true,'updates'=>array('foo/foo.php'=>'2.0'),'no_update'=>array());
+$native=array('ok'=>true,'updates'=>array(),'no_update'=>array('foo/foo.php'=>'1.0'));
+t(RUA_Audit::http_disagreement('foo/foo.php',$api,$native,'unspecified'),'same payload responses differ');
+t(!RUA_Audit::http_disagreement('foo/foo.php',$api,$api,'unspecified'),'matching responses');
+t(!RUA_Audit::http_disagreement('foo/foo.php',$api,array('ok'=>false),'unspecified'),'failed transport is inconclusive');
+t(!RUA_Audit::http_disagreement('foo/foo.php',$api,$native,'external'),'external identity excluded');
 $tmp=sys_get_temp_dir().'/rua-test-'.bin2hex(random_bytes(8));mkdir($tmp);mkdir($tmp.'/assets');
 try {
     file_put_contents($tmp.'/foo.php','hello');file_put_contents($tmp.'/assets/a.txt','a');
     $root=realpath($tmp);
     $r=RUA_Checks::compare_files($root,$manifest);
     t($r['status']==='match'&&$r['checked']===2,'exact version files match');
+    $alt_result=RUA_Checks::compare_files($root,array_merge($manifest,$alternative));
+    t($alt_result['status']==='match','one of multiple official hashes matches');
     file_put_contents($tmp.'/foo.php','changed');unlink($tmp.'/assets/a.txt');file_put_contents($tmp.'/extra.php','extra');
     $r=RUA_Checks::compare_files($root,$manifest);
     t($r['status']==='different'&&$r['differences']===3,'modified missing and extra detected');

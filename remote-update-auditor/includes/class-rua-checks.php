@@ -93,11 +93,21 @@ final class RUA_Checks {
         $out=array();
         foreach ($data['files'] as $path=>$hashes) {
             if (!self::relative($path) || !is_array($hashes)) { return false; }
-            $hash=$hashes['sha256']??'';
-            if (is_string($hash)&&preg_match('/^[a-f0-9]{64}$/iD',$hash)) { $out[$path]=array('sha256',strtolower($hash)); continue; }
-            $hash=$hashes['md5']??'';
-            if (!is_string($hash)||!preg_match('/^[a-f0-9]{32}$/iD',$hash)) { return false; }
-            $out[$path]=array('md5',strtolower($hash));
+            // WordPress.org may publish alternative checksums for the same path.
+            $selected=null;
+            foreach (array('sha256'=>64,'md5'=>32) as $algorithm=>$length) {
+                if (!array_key_exists($algorithm,$hashes)) { continue; }
+                $values=(array)$hashes[$algorithm];
+                if (!$values || count($values)>10) { return false; }
+                foreach ($values as &$hash) {
+                    if (!is_string($hash)||strlen($hash)!==$length||!ctype_xdigit($hash)) { return false; }
+                    $hash=strtolower($hash);
+                }
+                unset($hash);
+                $selected=array($algorithm,array_values(array_unique($values))); break;
+            }
+            if ($selected===null) { return false; }
+            $out[$path]=$selected;
         }
         return $out;
     }
@@ -166,7 +176,8 @@ final class RUA_Checks {
             $actual=@hash_file($digest[0],$file);
             if (!is_string($actual)) { $limited=true; self::add_issue($issues,'Não foi possível ler: '.$name); continue; }
             $checked++;
-            if (!hash_equals($digest[1],$actual)) { $different++; self::add_issue($issues,'Modificado: '.$name); }
+            $match=false; foreach ((array)$digest[1] as $expected) { if (hash_equals($expected,$actual)) { $match=true; break; } }
+            if (!$match) { $different++; self::add_issue($issues,'Modificado: '.$name); }
         }
         // Also detect unexpected files; never follow symlinks.
         $count=0;
