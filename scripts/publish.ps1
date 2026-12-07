@@ -18,7 +18,10 @@ function Get-ExactRun {
     param([string]$Ref,[string]$Sha)
     $json = gh run list --repo $Repo --workflow ci.yml --branch $Ref --commit $Sha --event push --limit 20 --json databaseId,headBranch,headSha,event,status,conclusion,createdAt
     if ($LASTEXITCODE -ne 0) { throw 'Cannot query Actions.' }
-    $runs = @(($json -join [Environment]::NewLine) | ConvertFrom-Json | Where-Object { $_.headBranch -eq $Ref -and $_.headSha -eq $Sha -and $_.event -eq 'push' } | Sort-Object createdAt,databaseId -Descending)
+    # PS 5.1 emits a JSON array as one pipeline object; PS 7 can enumerate it.
+    # Assign first, then explicitly enumerate its elements in a separate pipeline.
+    $parsed = ConvertFrom-Json -InputObject ($json -join [Environment]::NewLine)
+    $runs = @(@($parsed) | Where-Object { $_.headBranch -eq $Ref -and $_.headSha -eq $Sha -and $_.event -eq 'push' } | Sort-Object createdAt,databaseId -Descending)
     if ($runs.Count -eq 0) { return $null }
     return $runs[0]
 }
